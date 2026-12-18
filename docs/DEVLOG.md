@@ -81,3 +81,10 @@
 - Network now resolves the Remotes folder lazily (waits for the server-created folder on the client) because ReplicatedFirst scripts run before ReplicatedStorage children finish replicating.
 - PlotController race-guard now retries GetProfileState for up to 20s in case PlotAssigned fired before the early client connected.
 - Server logs [EconomyService] ClientReady from <name> on handshake and warns after 8s if the client never connects.
+
+### Feature Update: One Store of Each Kind + Physical MULTIPLY Pad
+- Placement now allows only ONE store of each building kind per player; duplicate purchases are rejected server-side ("You already own this store - step on its MULTIPLY pad to upgrade it").
+- Existing saves with duplicate buildings are migrated on load: duplicates are merged into levels of the first copy (DataService.normalizeOwnedBusinesses).
+- Each constructed store spawns a green neon MULTIPLY pad in front of its door (clamped inside the plot). Stepping on it (Touched) calls UpgradeService.handleUpgrade server-side with a 0.9s per-player cooldown: deducts the upgrade cost, increments Level, raises the revenue multiplier, regenerates the store taller with a floating "Lv.X • xN.NN income" badge, updates the pad label/cost, and fires the new BusinessUpgraded remote.
+- BUILD catalog now refreshes from GetProfileState on every open and shows OWNED Lv.X instead of BUY for stores already built (first-open invisibility bug also fixed).
+- UPGRADES modal: multiplier formula synced with server (1 + Lv*0.25 + floor(Lv/10)*0.5), MAX LEVEL (25) handling, and tip pointing to the in-world pad.

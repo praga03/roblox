@@ -208,11 +208,21 @@ function ModalsController.openUpgradesModal()
     local modal, scroll = createModalScaffold("Upgrades", "BUSINESS UPGRADES", UDim2.new(0, 560, 0, 480))
     local theme = UIController.getTheme()
 
-    for _, child in ipairs(scroll:GetChildren()) do
-        if child:IsA("Frame") then
+    local oldChildren = table.clone(scroll:GetChildren())
+    for _, child in ipairs(oldChildren) do
+        if not child:IsA("UIListLayout") then
             child:Destroy()
         end
     end
+
+    UIController.createTextLabel(scroll, {
+        Size = UDim2.new(1, -8, 0, 20),
+        Text = "Tip: step on the green MULTIPLY pad in front of a store to upgrade it in-world!",
+        Font = Enum.Font.Gotham,
+        TextSize = 11,
+        TextColor = theme.TextSecondary,
+        LayoutOrder = 0,
+    })
 
     -- Show all owned businesses (from server data via profile sync)
     -- Client asks the server for fresh state on open
@@ -227,13 +237,14 @@ function ModalsController.openUpgradesModal()
             TextSize = 14,
             TextWrapped = true,
             TextXAlignment = Enum.TextXAlignment.Center,
+            LayoutOrder = 1,
         })
     end
 
+    local MAX_LEVEL = 25
     for index, business in ipairs(owned) do
         local buildingData = BuildingCatalog.Buildings[business.BuildingId]
         if buildingData then
-            local UpgradeServiceProxy = nil
             local card = UIController.createStyledFrame(scroll, {
                 Size = UDim2.new(1, -8, 0, 70),
                 Color = theme.Surface,
@@ -253,10 +264,15 @@ function ModalsController.openUpgradesModal()
                 TextColor = theme.TextPrimary,
             })
 
+            -- Matches server UpgradeService.getRevenueMultiplier(level)
+            local multiplier = 1 + business.Level * 0.25 + math.floor(business.Level / 10) * 0.5
+
             UIController.createTextLabel(card, {
                 Size = UDim2.new(0.6, 0, 0, 28),
                 Position = UDim2.new(0, 12, 0, 32),
-                Text = "Revenue: " .. Formatters.formatRate(buildingData.RevenuePerSec * (1 + business.Level * 0.25)),
+                Text = ("Revenue: %s  (x%.2f)"):format(
+                    Formatters.formatRate(buildingData.RevenuePerSec * multiplier), multiplier
+                ),
                 Font = Enum.Font.Gotham,
                 TextSize = 11,
                 TextColor = theme.TextSecondary,
@@ -267,18 +283,23 @@ function ModalsController.openUpgradesModal()
             local upgradeCost = math.floor(
                 industryData.BaseUpgradeCost * (1.18 ^ (business.Level - 1))
             )
+            local isMaxLevel = business.Level >= MAX_LEVEL
 
             UIController.createButton(card, {
                 Size = UDim2.new(0, 140, 0, 40),
                 Position = UDim2.new(1, -152, 0.5, 0),
                 AnchorPoint = Vector2.new(0, 0.5),
-                Text = "UPGRADE\n" .. Formatters.formatCash(upgradeCost),
-                Color = theme.Warning,
-                TextColor = Color3.fromRGB(20, 20, 20),
+                Text = isMaxLevel and "MAX LEVEL" or ("UPGRADE\n" .. Formatters.formatCash(upgradeCost)),
+                Color = isMaxLevel and theme.SurfaceDark or theme.Warning,
+                TextColor = isMaxLevel and theme.TextSecondary or Color3.fromRGB(20, 20, 20),
                 Font = Enum.Font.GothamBold,
                 TextSize = 11,
                 CornerRadius = 8,
                 OnClick = function()
+                    if isMaxLevel then
+                        EconomyHUDController.showNotification("Max level reached!", "warn")
+                        return
+                    end
                     Network.getRemote("RequestUpgradeBusiness"):FireServer(business.BuildingId)
                     task.wait(0.3)
                     ModalsController.openUpgradesModal()

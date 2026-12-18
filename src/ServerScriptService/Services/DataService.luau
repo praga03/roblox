@@ -60,6 +60,32 @@ local function defaultProfile(userId: number): Profile
     }
 end
 
+-- One store of each kind: older saves may contain duplicates of the same
+-- building (from before the rule existed). Merge duplicates into levels of
+-- the first copy instead of deleting progress.
+local MAX_BUSINESS_LEVEL = 25
+local function normalizeOwnedBusinesses(profile: Profile)
+    if type(profile.OwnedBusinesses) ~= "table" then
+        profile.OwnedBusinesses = {}
+        return
+    end
+    local seen: { [string]: any } = {}
+    local result = {}
+    for _, business in ipairs(profile.OwnedBusinesses) do
+        if type(business) == "table" and type(business.BuildingId) == "string" then
+            business.Level = math.max(tonumber(business.Level) or 1, 1)
+            local existing = seen[business.BuildingId]
+            if existing then
+                existing.Level = math.min(MAX_BUSINESS_LEVEL, existing.Level + 1)
+            else
+                seen[business.BuildingId] = business
+                table.insert(result, business)
+            end
+        end
+    end
+    profile.OwnedBusinesses = result
+end
+
 local function dataStoreKey(userId: number): string
     return "player_" .. tostring(userId)
 end
@@ -117,6 +143,7 @@ local function loadProfile(player: Player): Profile
         end
     end
 
+    normalizeOwnedBusinesses(profile)
     return profile
 end
 

@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared.Config.GameConfig)
 local Network = require(Shared.Modules.Network)
+local Formatters = require(Shared.Modules.Formatters)
 local PlacementValidator = require(Shared.Modules.PlacementValidator)
 local BuildingCatalog = require(Shared.Config.BuildingCatalog)
 
@@ -16,8 +17,12 @@ local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local EconomyService = require(script.Parent.EconomyService)
 local BusinessService = require(script.Parent.BusinessService)
+local UpgradeService = require(script.Parent.UpgradeService)
 
 local BuildingService = {}
+
+-- One store of each kind per player: duplicates are merged into levels on load
+-- and rejected on placement. Stores grow via the MULTIPLY pad beside them.
 
 local recentRequests: { [number]: number } = {}
 
@@ -64,9 +69,14 @@ local function addSign(name: string, text: string, color: Color3, size: Vector3,
 end
 
 -- Builds a structure model at the given world CFrame. Returns the model.
-local function generateBuilding(buildingData, industryData, worldCFrame: CFrame, ownerName: string): Model
+-- `level` makes the store taller (up to +48%) so upgrades are visible in-world.
+local function generateBuilding(buildingData, industryData, worldCFrame: CFrame, ownerName: string, level: number?): Model
     local model = Instance.new("Model")
     model.Name = buildingData.Id
+
+    local levelNumber = math.max(level or 1, 1)
+    local heightScale = 1 + math.min(levelNumber - 1, 12) * 0.04
+    local hs = heightScale
 
     local size = buildingData.Size
     local primary = buildingData.PrimaryColor
@@ -75,8 +85,8 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
     -- Main body
     local body = Instance.new("Part")
     body.Name = "Body"
-    body.Size = Vector3.new(size.X, size.Y * 0.75, size.Z)
-    body.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.375, 0)
+    body.Size = Vector3.new(size.X, size.Y * 0.75 * hs, size.Z)
+    body.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.375 * hs, 0)
     body.Color = primary
     body.Material = Enum.Material.SmoothPlastic
     body.Anchored = true
@@ -85,8 +95,8 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
     -- Glass upper section
     local upper = Instance.new("Part")
     upper.Name = "UpperGlass"
-    upper.Size = Vector3.new(size.X * 0.92, size.Y * 0.25, size.Z * 0.92)
-    upper.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.875, 0)
+    upper.Size = Vector3.new(size.X * 0.92, size.Y * 0.25 * hs, size.Z * 0.92)
+    upper.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.875 * hs, 0)
     upper.Color = secondary
     upper.Material = Enum.Material.Glass
     upper.Transparency = 0.35
@@ -97,7 +107,7 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
     local roof = Instance.new("Part")
     roof.Name = "Roof"
     roof.Size = Vector3.new(size.X * 0.96, 0.6, size.Z * 0.96)
-    roof.CFrame = worldCFrame * CFrame.new(0, size.Y + 0.3, 0)
+    roof.CFrame = worldCFrame * CFrame.new(0, size.Y * hs + 0.3, 0)
     roof.Color = secondary
     roof.Material = Enum.Material.Metal
     roof.Anchored = true
@@ -106,8 +116,8 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
     -- Entrance door
     local door = Instance.new("Part")
     door.Name = "Door"
-    door.Size = Vector3.new(size.X * 0.3, size.Y * 0.4, 0.4)
-    door.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.2, size.Z / 2 + 0.2)
+    door.Size = Vector3.new(size.X * 0.3, size.Y * 0.4 * hs, 0.4)
+    door.CFrame = worldCFrame * CFrame.new(0, size.Y * 0.2 * hs, size.Z / 2 + 0.2)
     door.Color = secondary
     door.Material = Enum.Material.Neon
     door.Anchored = true
@@ -117,8 +127,8 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
     for _, xOffset in ipairs({ -1, 1 }) do
         local trim = Instance.new("Part")
         trim.Name = "Trim"
-        trim.Size = Vector3.new(0.8, size.Y * 0.5, size.Z * 0.6)
-        trim.CFrame = worldCFrame * CFrame.new(xOffset * size.X * 0.48, size.Y * 0.4, 0)
+        trim.Size = Vector3.new(0.8, size.Y * 0.5 * hs, size.Z * 0.6)
+        trim.CFrame = worldCFrame * CFrame.new(xOffset * size.X * 0.48, size.Y * 0.4 * hs, 0)
         trim.Color = secondary
         trim.Material = Enum.Material.Neon
         trim.Anchored = true
@@ -132,11 +142,150 @@ local function generateBuilding(buildingData, industryData, worldCFrame: CFrame,
         buildingData.Name,
         secondary,
         Vector3.new(size.X * 0.7, 0.8, 0.5),
-        worldCFrame * CFrame.new(0, size.Y + 1.4, size.Z / 2 - 2),
+        worldCFrame * CFrame.new(0, size.Y * hs + 1.4, size.Z / 2 - 2),
         model
     )
 
+    -- Level badge floating above the roof: "Lv.3 • x1.75"
+    local multiplier = UpgradeService.getRevenueMultiplier(levelNumber)
+    local levelBillboard = Instance.new("BillboardGui")
+    levelBillboard.Name = "LevelBillboard"
+    levelBillboard.Size = UDim2.fromScale(9, 2.2)
+    levelBillboard.StudsOffset = Vector3.new(0, 3.2, 0)
+    levelBillboard.AlwaysOnTop = false
+    levelBillboard.MaxDistance = 140
+    levelBillboard.Adornee = roof
+    levelBillboard.Parent = roof
+
+    local levelLabel = Instance.new("TextLabel")
+    levelLabel.Name = "LevelLabel"
+    levelLabel.Size = UDim2.fromScale(1, 1)
+    levelLabel.BackgroundTransparency = 1
+    levelLabel.Font = Enum.Font.GothamBlack
+    levelLabel.TextScaled = true
+    levelLabel.TextColor3 = Color3.fromRGB(255, 226, 120)
+    levelLabel.TextStrokeTransparency = 0.2
+    levelLabel.Text = ("Lv.%d  •  x%.2f income"):format(levelNumber, multiplier)
+    levelLabel.Parent = levelBillboard
+
     return model
+end
+
+-- =====================================================================
+-- MULTIPLY PAD (physical upgrade button next to each store)
+-- =====================================================================
+
+local function getBusinessCFrame(plot, business): CFrame
+    local localPosition = Vector3.new(
+        business.Position[1],
+        business.Position[2],
+        business.Position[3]
+    )
+    local worldPosition = PlotService.toWorldPosition(plot, localPosition)
+    return CFrame.new(worldPosition) * CFrame.Angles(0, business.RotationY or 0, 0)
+end
+
+local function getPlayerFromHit(hit: Instance): Player?
+    local node: Instance? = hit
+    while node do
+        if node:IsA("Model") then
+            local player = Players:GetPlayerFromCharacter(node)
+            if player then
+                return player
+            end
+        end
+        node = node.Parent
+    end
+    return nil
+end
+
+-- Update the pad's billboard text/color for the business's current level.
+local function updatePadVisual(pad: Instance, business, buildingData)
+    local billboard = pad:FindFirstChild("PadBillboard")
+    local label = billboard and billboard:FindFirstChild("PadLabel")
+    if not label then
+        return
+    end
+
+    local level = math.max(business.Level or 1, 1)
+    local multiplier = UpgradeService.getRevenueMultiplier(level)
+
+    if level >= UpgradeService.MAX_LEVEL then
+        pad.Color = Color3.fromRGB(110, 110, 120)
+        label.Text = ("MAX LEVEL  Lv.%d  •  x%.2f income"):format(level, multiplier)
+        return
+    end
+
+    local industryData = BusinessService.getIndustryData(buildingData.Industry)
+    local cost = UpgradeService.getUpgradeCost(industryData.BaseUpgradeCost, level)
+    local nextMultiplier = UpgradeService.getRevenueMultiplier(level + 1)
+
+    pad.Color = Color3.fromRGB(60, 230, 120)
+    label.Text = ("MULTIPLY  Lv.%d > Lv.%d  •  %s\nincome x%.2f > x%.2f"):format(
+        level, level + 1, Formatters.formatCash(cost), multiplier, nextMultiplier
+    )
+end
+
+local function createUpgradePad(plot, business, buildingData, structuresFolder: Folder): BasePart
+    local baseCF = getBusinessCFrame(plot, business)
+
+    -- Place the pad just in front of the store's door (+Z is the door side),
+    -- clamped so it always stays on the plot foundation.
+    local padCF = baseCF * CFrame.new(0, 0.25, buildingData.Size.Z / 2 + 3.5)
+    local localPad = PlotService.toLocalPosition(plot, padCF.Position)
+    local maxX = plot.Size.X / 2 - 3
+    local maxZ = plot.Size.Z / 2 - 3
+    local clampedLocal = Vector3.new(
+        math.clamp(localPad.X, -maxX, maxX),
+        localPad.Y,
+        math.clamp(localPad.Z, -maxZ, maxZ)
+    )
+
+    local pad = Instance.new("Part")
+    pad.Name = "UpgradePad_" .. buildingData.Id
+    pad.Size = Vector3.new(4.5, 0.5, 4.5)
+    pad.CFrame = CFrame.new(PlotService.toWorldPosition(plot, clampedLocal))
+    pad.Material = Enum.Material.Neon
+    pad.Anchored = true
+    pad.CanCollide = true
+    pad.TopSurface = Enum.SurfaceType.Smooth
+    pad.BottomSurface = Enum.SurfaceType.Smooth
+    pad.Parent = structuresFolder
+
+    local billboard = Instance.new("BillboardGui")
+    billboard.Name = "PadBillboard"
+    billboard.Size = UDim2.fromScale(10, 3)
+    billboard.StudsOffset = Vector3.new(0, 2.8, 0)
+    billboard.AlwaysOnTop = true
+    billboard.MaxDistance = 160
+    billboard.Parent = pad
+
+    local label = Instance.new("TextLabel")
+    label.Name = "PadLabel"
+    label.Size = UDim2.fromScale(1, 1)
+    label.BackgroundTransparency = 1
+    label.Font = Enum.Font.GothamBlack
+    label.TextScaled = true
+    label.TextColor3 = Color3.fromRGB(255, 255, 255)
+    label.TextStrokeTransparency = 0.2
+    label.Text = ""
+    label.Parent = billboard
+
+    updatePadVisual(pad, business, buildingData)
+
+    -- Step on the pad to multiply the store (server-authoritative).
+    pad.Touched:Connect(function(hit)
+        local player = getPlayerFromHit(hit)
+        if not player then
+            return
+        end
+        if plot.OwnerUserId ~= player.UserId then
+            return
+        end
+        UpgradeService.handleUpgrade(player, buildingData.Id)
+    end)
+
+    return pad
 end
 
 -- =====================================================================
@@ -198,6 +347,12 @@ function BuildingService.validatePlacement(player: Player, buildingId: string, w
     -- Industry must be unlocked
     if not table.find(profile.UnlockedIndustries, buildingData.Industry) then
         return false, "Industry not unlocked"
+    end
+
+    -- ONE STORE OF EACH KIND: duplicates are not allowed; multiply the store
+    -- you already own by stepping on the MULTIPLY pad beside it instead.
+    if BusinessService.findBusiness(profile, buildingId) then
+        return false, "You already own this store - step on its MULTIPLY pad to upgrade it"
     end
 
     local localPosition = PlotService.toLocalPosition(plot, worldCFrame.Position)
@@ -267,17 +422,57 @@ function BuildingService.handlePurchaseBuilding(player: Player, buildingId: stri
     }
     table.insert(profile.OwnedBusinesses, record)
 
-    -- Construct the physical model
-    local model = generateBuilding(buildingData, nil, worldCFrame, player.DisplayName)
-    model.Parent = PlotService.getStructuresFolder(plot :: any)
+    -- Construct the physical model + its MULTIPLY pad
+    local structuresFolder = PlotService.getStructuresFolder(plot :: any)
+    local model = generateBuilding(buildingData, nil, worldCFrame, player.DisplayName, 1)
+    model.Parent = structuresFolder
+    createUpgradePad(plot :: any, record, buildingData, structuresFolder)
 
     EconomyService.pushBalance(player)
     Network.getRemote("BuildingConstructed"):FireClient(player, buildingId, worldCFrame)
     Network.getRemote("Notification"):FireClient(
         player,
-        buildingData.Name .. " constructed! Generating " .. buildingData.RevenuePerSec .. "/s",
+        buildingData.Name .. " constructed! Step on the green MULTIPLY pad in front of it to upgrade.",
         "success"
     )
+end
+
+-- Rebuild the building model + pad visuals for one business (after an upgrade).
+function BuildingService.refreshBusiness(player: Player, buildingId: string)
+    local profile = DataService.getProfileDirect(player)
+    if not profile or not profile.PlotId then
+        return
+    end
+
+    local plot = PlotService.getPlotById(profile.PlotId)
+    if not plot or plot.OwnerUserId ~= player.UserId then
+        return
+    end
+
+    local business = BusinessService.findBusiness(profile, buildingId)
+    local buildingData = BuildingCatalog.Buildings[buildingId]
+    if not business or not buildingData then
+        return
+    end
+
+    local structuresFolder = PlotService.getStructuresFolder(plot)
+    local baseCF = getBusinessCFrame(plot, business)
+    local newModel = generateBuilding(buildingData, nil, baseCF, player.DisplayName, business.Level or 1)
+
+    local existingModel = structuresFolder:FindFirstChild(buildingId)
+    if existingModel then
+        existingModel:Destroy()
+    end
+    newModel.Parent = structuresFolder
+
+    -- Update the existing pad's label in place (do not recreate the pad:
+    -- recreating it while the player stands on it could re-trigger Touched).
+    local pad = structuresFolder:FindFirstChild("UpgradePad_" .. buildingId)
+    if pad then
+        updatePadVisual(pad, business, buildingData)
+    else
+        createUpgradePad(plot, business, buildingData, structuresFolder)
+    end
 end
 
 -- Rebuild physical structures from profile data (used on plot claim/load).
@@ -298,15 +493,10 @@ function BuildingService.restoreStructures(player: Player)
     for _, business in ipairs(profile.OwnedBusinesses) do
         local buildingData = BuildingCatalog.Buildings[business.BuildingId]
         if buildingData then
-            local localPosition = Vector3.new(
-                business.Position[1],
-                business.Position[2],
-                business.Position[3]
-            )
-            local worldPosition = PlotService.toWorldPosition(plot, localPosition)
-            local worldCFrame = CFrame.new(worldPosition) * CFrame.Angles(0, business.RotationY or 0, 0)
-            local model = generateBuilding(buildingData, nil, worldCFrame, player.DisplayName)
+            local baseCF = getBusinessCFrame(plot, business)
+            local model = generateBuilding(buildingData, nil, baseCF, player.DisplayName, business.Level or 1)
             model.Parent = structuresFolder
+            createUpgradePad(plot, business, buildingData, structuresFolder)
         end
     end
 end
@@ -318,8 +508,6 @@ function BuildingService.Init()
         end
         task.spawn(function()
             BuildingService.handlePurchaseBuilding(player, buildingId, cframe)
-            -- Restore any structures on first construction to sync visuals
-            BuildingService.restoreStructures(player)
         end)
     end)
     print("[BuildingService] Building system ready.")

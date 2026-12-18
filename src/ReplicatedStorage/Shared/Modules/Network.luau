@@ -18,6 +18,7 @@ local REMOTE_NAMES = {
     "Notification",            -- (message, kind)
     "BusinessUnlocked",        -- (industryId)
     "BuildingConstructed",     -- (buildingId, positionCFrame)
+    "BusinessUpgraded",        -- (buildingId, level, multiplier)
     "PrestigeComplete",        -- (newPrestigeLevel, bonusPercent)
 
     -- Client -> Server (RemoteEvents)

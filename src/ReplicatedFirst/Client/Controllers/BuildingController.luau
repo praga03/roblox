@@ -29,6 +29,7 @@ local BuildingController = {}
 
 -- State
 local catalogModal: Frame? = nil
+local catalogScroll: ScrollingFrame? = nil
 local ghostModel: Model? = nil
 local activeBuildingId: string? = nil
 local placementActive: boolean = false
@@ -194,12 +195,139 @@ end
 -- CATALOG MODAL UI
 -- =====================================================================
 
+-- Ask the server which businesses the player already owns (one per kind).
+local function fetchOwnedMap(): { [string]: number }
+    local owned: { [string]: number } = {}
+    local ok, profileData = pcall(function()
+        return Network.getRemoteFunction("GetProfileState"):InvokeServer()
+    end)
+    if ok and type(profileData) == "table" and type(profileData.OwnedBusinesses) == "table" then
+        for _, business in ipairs(profileData.OwnedBusinesses) do
+            if type(business) == "table" and type(business.BuildingId) == "string" then
+                owned[business.BuildingId] = business.Level or 1
+            end
+        end
+    end
+    return owned
+end
+
+-- (Re)build the catalog cards from the current server state.
+local function populateCatalog()
+    local modal = catalogModal
+    local scroll = catalogScroll
+    if not modal or not scroll or not modal.Parent then
+        return
+    end
+
+    local theme = UIController.getTheme()
+
+    local oldChildren = table.clone(scroll:GetChildren())
+    for _, child in ipairs(oldChildren) do
+        if not child:IsA("UIListLayout") then
+            child:Destroy()
+        end
+    end
+
+    local owned = fetchOwnedMap()
+
+    local orderedBuildings = {}
+    for _, buildingData in pairs(BuildingCatalog.Buildings) do
+        table.insert(orderedBuildings, buildingData)
+    end
+    table.sort(orderedBuildings, function(a, b)
+        if a.Industry ~= b.Industry then
+            return a.Industry < b.Industry
+        end
+        return a.BaseCost < b.BaseCost
+    end)
+
+    for index, buildingData in ipairs(orderedBuildings) do
+        local ownedLevel = owned[buildingData.Id]
+        local isOwned = ownedLevel ~= nil
+
+        local card = UIController.createStyledFrame(scroll, {
+            Name = buildingData.Id,
+            Size = UDim2.new(1, -8, 0, 64),
+            Color = theme.Surface,
+            Stroke = true,
+            StrokeColor = isOwned and theme.Success or buildingData.SecondaryColor,
+            StrokeTransparency = 0.5,
+            CornerRadius = 10,
+            LayoutOrder = index,
+        })
+
+        UIController.createTextLabel(card, {
+            Size = UDim2.new(0.55, 0, 0, 22),
+            Position = UDim2.new(0, 12, 0, 8),
+            Text = buildingData.Name .. (isOwned and ("  [Lv." .. tostring(ownedLevel) .. "]") or ""),
+            Font = Enum.Font.GothamBold,
+            TextSize = 15,
+            TextColor = theme.TextPrimary,
+        })
+
+        UIController.createTextLabel(card, {
+            Size = UDim2.new(0.55, 0, 0, 30),
+            Position = UDim2.new(0, 12, 0, 30),
+            Text = buildingData.Description .. "  •  " .. Formatters.formatRate(buildingData.RevenuePerSec),
+            Font = Enum.Font.Gotham,
+            TextSize = 11,
+            TextColor = theme.TextSecondary,
+            TextWrapped = true,
+        })
+
+        if isOwned then
+            UIController.createButton(card, {
+                Size = UDim2.new(0, 130, 0, 36),
+                Position = UDim2.new(1, -142, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Text = "OWNED  Lv." .. tostring(ownedLevel),
+                Color = theme.Success,
+                TextColor = Color3.fromRGB(10, 25, 15),
+                Font = Enum.Font.GothamBold,
+                TextSize = 11,
+                CornerRadius = 8,
+                OnClick = function()
+                    EconomyHUDController.showNotification(
+                        "Only one of each store - step on its green MULTIPLY pad to upgrade it!",
+                        "info"
+                    )
+                end,
+            })
+        else
+            UIController.createButton(card, {
+                Size = UDim2.new(0, 110, 0, 36),
+                Position = UDim2.new(1, -122, 0.5, 0),
+                AnchorPoint = Vector2.new(0, 0.5),
+                Text = "BUY  " .. Formatters.formatCash(buildingData.BaseCost),
+                Color = buildingData.SecondaryColor,
+                Font = Enum.Font.GothamBold,
+                TextSize = 12,
+                CornerRadius = 8,
+                OnClick = function()
+                    modal.Visible = false
+                    activeBuildingId = buildingData.Id
+                    currentRotation = 0
+                    placementActive = true
+                    createGhost(buildingData.Id)
+
+                    EconomyHUDController.showNotification(
+                        "Click to place • R to rotate • X to cancel",
+                        "info"
+                    )
+                end,
+            })
+        end
+    end
+end
+
 function BuildingController.toggleCatalogModal()
     if catalogModal and catalogModal.Parent then
-        local closing = catalogModal.Visible
-        catalogModal.Visible = not closing
-        if closing then
+        if catalogModal.Visible then
+            catalogModal.Visible = false
             cancelPlacement()
+        else
+            populateCatalog()
+            catalogModal.Visible = true
         end
         return
     end
@@ -213,7 +341,7 @@ function BuildingController.toggleCatalogModal()
 
     local modal = UIController.createStyledFrame(screenGui, {
         Name = "CatalogModal",
-        Size = UDim2.new(0, 640, 0, 460),
+        Size = UDim2.new(0, 640, 0, 480),
         Position = UDim2.new(0.5, 0, 0.5, 0),
         AnchorPoint = Vector2.new(0.5, 0.5),
         Color = theme.Background,
@@ -221,7 +349,6 @@ function BuildingController.toggleCatalogModal()
         StrokeColor = theme.Accent,
         CornerRadius = 14,
     })
-    modal.Visible = false
     catalogModal = modal
 
     -- Header
@@ -232,6 +359,17 @@ function BuildingController.toggleCatalogModal()
         Font = Enum.Font.GothamBlack,
         TextSize = 20,
         TextColor = theme.Accent,
+    })
+
+    -- Hint: one store of each kind, upgrade via the physical pad
+    UIController.createTextLabel(modal, {
+        Name = "CatalogHint",
+        Size = UDim2.new(1, -32, 0, 20),
+        Position = UDim2.new(0, 16, 0, 52),
+        Text = "One store of each kind • Step on the green MULTIPLY pad in front of a store to upgrade it",
+        Font = Enum.Font.Gotham,
+        TextSize = 12,
+        TextColor = theme.TextSecondary,
     })
 
     UIController.createButton(modal, {
@@ -251,85 +389,23 @@ function BuildingController.toggleCatalogModal()
     -- Scrolling building list
     local scroll = Instance.new("ScrollingFrame")
     scroll.Name = "BuildingList"
-    scroll.Size = UDim2.new(1, -32, 1, -72)
-    scroll.Position = UDim2.new(0, 16, 0, 60)
+    scroll.Size = UDim2.new(1, -32, 1, -100)
+    scroll.Position = UDim2.new(0, 16, 0, 84)
     scroll.BackgroundTransparency = 1
     scroll.BorderSizePixel = 0
     scroll.ScrollBarThickness = 6
     scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
     scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
     scroll.Parent = modal
+    catalogScroll = scroll
 
     local layout = Instance.new("UIListLayout")
     layout.Padding = UDim.new(0, 8)
     layout.SortOrder = Enum.SortOrder.LayoutOrder
     layout.Parent = scroll
 
-    local orderedBuildings = {}
-    for _, buildingData in pairs(BuildingCatalog.Buildings) do
-        table.insert(orderedBuildings, buildingData)
-    end
-    table.sort(orderedBuildings, function(a, b)
-        if a.Industry ~= b.Industry then
-            return a.Industry < b.Industry
-        end
-        return a.BaseCost < b.BaseCost
-    end)
-
-    for index, buildingData in ipairs(orderedBuildings) do
-        local card = UIController.createStyledFrame(scroll, {
-            Name = buildingData.Id,
-            Size = UDim2.new(1, -8, 0, 64),
-            Color = theme.Surface,
-            Stroke = true,
-            StrokeColor = buildingData.SecondaryColor,
-            StrokeTransparency = 0.5,
-            CornerRadius = 10,
-            LayoutOrder = index,
-        })
-
-        UIController.createTextLabel(card, {
-            Size = UDim2.new(0.55, 0, 0, 22),
-            Position = UDim2.new(0, 12, 0, 8),
-            Text = buildingData.Name,
-            Font = Enum.Font.GothamBold,
-            TextSize = 15,
-            TextColor = theme.TextPrimary,
-        })
-
-        UIController.createTextLabel(card, {
-            Size = UDim2.new(0.55, 0, 0, 30),
-            Position = UDim2.new(0, 12, 0, 30),
-            Text = buildingData.Description .. "  •  " .. Formatters.formatRate(buildingData.RevenuePerSec),
-            Font = Enum.Font.Gotham,
-            TextSize = 11,
-            TextColor = theme.TextSecondary,
-            TextWrapped = true,
-        })
-
-        UIController.createButton(card, {
-            Size = UDim2.new(0, 110, 0, 36),
-            Position = UDim2.new(1, -122, 0.5, 0),
-            AnchorPoint = Vector2.new(0, 0.5),
-            Text = "BUY  " .. Formatters.formatCash(buildingData.BaseCost),
-            Color = buildingData.SecondaryColor,
-            Font = Enum.Font.GothamBold,
-            TextSize = 12,
-            CornerRadius = 8,
-            OnClick = function()
-                modal.Visible = false
-                activeBuildingId = buildingData.Id
-                currentRotation = 0
-                placementActive = true
-                createGhost(buildingData.Id)
-
-                EconomyHUDController.showNotification(
-                    "Click to place • R to rotate • X to cancel",
-                    "info"
-                )
-            end,
-        })
-    end
+    populateCatalog()
+    modal.Visible = true
 end
 
 -- =====================================================================

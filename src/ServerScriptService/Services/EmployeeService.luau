@@ -9,9 +9,15 @@ local Network = require(Shared.Modules.Network)
 
 local DataService = require(script.Parent.DataService)
 local BusinessService = require(script.Parent.BusinessService)
-local EconomyService = require(script.Parent.EconomyService)
 
 local EmployeeService = {}
+
+-- Injected by ServerMain after all services are required (breaks load-time cycles)
+local EconomyService = nil
+
+function EmployeeService.setEconomy(economy)
+    EconomyService = economy
+end
 
 local MAX_EMPLOYEES_PER_BUILDING = 3
 

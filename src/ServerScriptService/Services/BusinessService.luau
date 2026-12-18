@@ -11,9 +11,15 @@ local IndustriesConfig = require(Shared.Config.IndustriesConfig)
 local BuildingCatalog = require(Shared.Config.BuildingCatalog)
 
 local DataService = require(script.Parent.DataService)
-local EconomyService = require(script.Parent.EconomyService)
 
 local BusinessService = {}
+
+-- Injected by ServerMain after all services are required (breaks load-time cycles)
+local EconomyService = nil
+
+function BusinessService.setEconomy(economy)
+    EconomyService = economy
+end
 
 function BusinessService.getIndustryData(industryId: string)
     return IndustriesConfig.Industries[industryId]

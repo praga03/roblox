@@ -23,6 +23,15 @@ local MonetizationService = require(servicesFolder.MonetizationService)
 local ProfileService = require(servicesFolder.ProfileService)
 local PrestigeService = require(servicesFolder.PrestigeService)
 
+-- Dependency injection: wire cross-service dependencies AFTER all requires
+-- (breaks load-time require cycles cleanly, no lazy requires at call sites)
+EconomyService.initDependencies(BusinessService, UpgradeService, EmployeeService)
+BusinessService.setEconomy(EconomyService)
+UpgradeService.setEconomy(EconomyService)
+EmployeeService.setEconomy(EconomyService)
+PlotService.setBuildingService(BuildingService)
+PrestigeService.setDependencies(PlotService, BuildingService)
+
 local INIT_ORDER = {
     CityEnvironmentService, -- Generates the modern city first so plots have anchors
     DataService,            -- Data layer before anything that reads profiles

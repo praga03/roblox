@@ -10,9 +10,15 @@ local Network = require(Shared.Modules.Network)
 
 local DataService = require(script.Parent.DataService)
 local BusinessService = require(script.Parent.BusinessService)
-local EconomyService = require(script.Parent.EconomyService)
 
 local UpgradeService = {}
+
+-- Injected by ServerMain after all services are required (breaks load-time cycles)
+local EconomyService = nil
+
+function UpgradeService.setEconomy(economy)
+    EconomyService = economy
+end
 
 local UPGRADE_GROWTH = 1.18
 local MAX_LEVEL = 25

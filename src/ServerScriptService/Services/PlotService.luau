@@ -16,6 +16,13 @@ local CityEnvironmentService = require(script.Parent.CityEnvironmentService)
 
 local PlotService = {}
 
+-- Injected by ServerMain after all services are required (breaks load-time cycles)
+local BuildingService = nil
+
+function PlotService.setBuildingService(service)
+    BuildingService = service
+end
+
 export type Plot = {
     Id: number,
     OwnerUserId: number?,
@@ -177,7 +184,6 @@ function PlotService.claimPlot(player: Player, plot: Plot)
     Network.getRemote("Notification"):FireClient(player, "Plot claimed! Build your empire!", "success")
 
     -- Restore any persisted structures onto the plot (returning players)
-    local BuildingService = require(script.Parent.BuildingService)
     task.spawn(function()
         BuildingService.restoreStructures(player)
     end)

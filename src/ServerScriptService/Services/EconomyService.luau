@@ -12,11 +12,19 @@ local Network = require(Shared.Modules.Network)
 local Formatters = require(Shared.Modules.Formatters)
 
 local DataService = require(script.Parent.DataService)
-local BusinessService = require(script.Parent.BusinessService)
-local UpgradeService = require(script.Parent.UpgradeService)
-local EmployeeService = require(script.Parent.EmployeeService)
 
 local EconomyService = {}
+
+-- Injected by ServerMain after all services are required (breaks load-time cycles)
+local BusinessService = nil
+local UpgradeService = nil
+local EmployeeService = nil
+
+function EconomyService.initDependencies(business, upgrade, employee)
+    BusinessService = business
+    UpgradeService = upgrade
+    EmployeeService = employee
+end
 
 local lastTick = os.clock()
 

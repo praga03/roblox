@@ -13,6 +13,15 @@ local EconomyService = require(script.Parent.EconomyService)
 
 local PrestigeService = {}
 
+-- Injected by ServerMain after all services are required (no lazy requires)
+local PlotService = nil
+local BuildingService = nil
+
+function PrestigeService.setDependencies(plotService, buildingService)
+    PlotService = plotService
+    BuildingService = buildingService
+end
+
 local recentRequests: { [number]: number } = {}
 
 function PrestigeService.handlePrestige(player)
@@ -51,8 +60,6 @@ function PrestigeService.handlePrestige(player)
     profile.UnlockedIndustries = { "fashion" }
 
     -- Clear placed structures on the plot
-    local PlotService = require(script.Parent.PlotService)
-    local BuildingService = require(script.Parent.BuildingService)
     local plot = PlotService.getPlotByOwner(player.UserId)
     if plot then
         local structures = plot.Folder:FindFirstChild("Structures")

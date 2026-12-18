@@ -63,6 +63,9 @@ local function initializeServices()
 end
 
 local function onPlayerAdded(player: Player)
+    -- Trigger the profile load (synchronous in Studio, async in production)
+    DataService.getProfile(player)
+
     -- Wait (bounded) for the async profile load to finish before assigning a plot.
     local deadline = os.clock() + 20
     while os.clock() < deadline do

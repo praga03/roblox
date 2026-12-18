@@ -137,13 +137,27 @@ function DataService.getProfile(player: Player): Profile?
 
     profiles[player.UserId .. "_loading"] = {} :: any
 
-    task.spawn(function()
+    -- Studio mode (no DataStore): load synchronously to avoid timeout races
+    if not store then
         local loaded = loadProfile(player)
         if loaded then
             loaded.SessionLocked = true
             profiles[player.UserId] = loaded
         else
             loadFailures[player.UserId] = true
+        end
+        profiles[player.UserId .. "_loading"] = nil
+        return profiles[player.UserId]
+    end
+
+    task.spawn(function()
+        local ok, loaded = pcall(loadProfile, player)
+        if ok and loaded then
+            loaded.SessionLocked = true
+            profiles[player.UserId] = loaded
+        else
+            loadFailures[player.UserId] = true
+            warn("[DataService] Load task failed for " .. player.Name .. ": " .. tostring(loaded))
         end
         profiles[player.UserId .. "_loading"] = nil
     end)

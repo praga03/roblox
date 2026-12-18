@@ -21,7 +21,7 @@ local function createServerLeaderboard()
     local surfaceGui = Instance.new("SurfaceGui")
     surfaceGui.Name = "ServerLeaderboard"
     surfaceGui.Face = Enum.NormalId.Front
-    surfaceGui.SizingMode = Enum.SizingMode.PixelsPerStud
+    surfaceGui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
     surfaceGui.PixelsPerStud = 50
     surfaceGui.CanvasSize = Vector2.new(800, 600)
 

@@ -85,6 +85,13 @@ local function onPlayerAdded(player: Player)
     end
 
     PlotService.assignPlot(player)
+
+    local profile = DataService.getProfileDirect(player)
+    print(("[ServerMain] Player %s joined (cash=%s, plot=%s)"):format(
+        player.Name,
+        tostring(profile and math.floor(profile.Cash)),
+        tostring(profile and profile.PlotId)
+    ))
 end
 
 local function onPlayerRemoving(player: Player)

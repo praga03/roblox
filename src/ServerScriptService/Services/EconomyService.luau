@@ -26,6 +26,20 @@ function EconomyService.initDependencies(business, upgrade, employee)
     EmployeeService = employee
 end
 
+-- Track players whose clients have completed initialization
+-- (prevents firing BalanceUpdated before client listener is connected)
+local playersReady: { [Player]: boolean } = {}
+
+function EconomyService.markPlayerReady(player: Player)
+    playersReady[player] = true
+    -- Push initial balance immediately
+    EconomyService.pushBalance(player)
+end
+
+function EconomyService.unmarkPlayerReady(player: Player)
+    playersReady[player] = nil
+end
+
 local lastTick = os.clock()
 
 -- Calculate a player's total income per second from all their businesses.
@@ -107,8 +121,11 @@ function EconomyService.trySpend(player: Player, amount: number): boolean
     return true
 end
 
--- Push the current balance to a specific client.
+-- Push the current balance to a specific client (only if client is ready).
 function EconomyService.pushBalance(player: Player)
+    if not playersReady[player] then
+        return
+    end
     local profile = DataService.getProfileDirect(player)
     if not profile then
         return
@@ -144,7 +161,7 @@ function EconomyService.startLoop()
                     end
                 end
 
-                -- Auto-cashout: always push (tycoons expect constant ticking)
+                -- Only push balance if client has initialized its listener
                 EconomyService.pushBalance(player)
             end
         end
@@ -153,6 +170,17 @@ end
 
 function EconomyService.Init()
     EconomyService.startLoop()
+
+    -- Client signals when its HUD listeners are connected
+    Network.getRemote("ClientReady").OnServerEvent:Connect(function(player)
+        EconomyService.markPlayerReady(player)
+    end)
+
+    -- Clean up when player leaves
+    Players.PlayerRemoving:Connect(function(player)
+        EconomyService.unmarkPlayerReady(player)
+    end)
+
     print("[EconomyService] Server-authoritative economy loop started.")
 end
 

@@ -29,6 +29,7 @@ local REMOTE_NAMES = {
     "RequestMoveBuilding",     -- (buildingId, positionCFrame)
     "RequestPrestige",
     "RequestBuildingPreview",  -- client asks for a validation check before final placement
+    "ClientReady",             -- client signals HUD/economy listeners are connected
 }
 
 local REMOTE_FUNCTIONS = {

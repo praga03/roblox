@@ -223,6 +223,9 @@ function EconomyHUDController.Init(playerGui: PlayerGui)
         EconomyHUDController.showNotification(msg, kind)
     end)
 
+    -- Signal to server that client listeners are ready
+    Network.getRemote("ClientReady"):FireServer()
+
     print("[EconomyHUDController] HUD ready.")
 end
 

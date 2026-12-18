@@ -92,13 +92,16 @@ local function onPlayerRemoving(player: Player)
     PlotService.releasePlot(player)
 end
 
+-- Initialize all services FIRST (plots, remotes, economy loop) so that any
+-- player joining during startup finds a fully initialized world.
+initializeServices()
+
 Players.PlayerAdded:Connect(onPlayerAdded)
 Players.PlayerRemoving:Connect(onPlayerRemoving)
 
--- Handle players who joined before this script ran
+-- Handle players who joined before this script ran (now safe: services ready)
 for _, player in ipairs(Players:GetPlayers()) do
     task.spawn(onPlayerAdded, player)
 end
 
-initializeServices()
 print("[ServerMain] Multiverse Empire Tycoon server initialized.")

@@ -141,9 +141,16 @@ local function updateGhost()
                     end
                 end
 
+                -- Rotate footprint with the same rule the server uses
+                local rotatedSize = buildingData.Size
+                local angle = math.abs(currentRotation) % math.pi
+                if angle > math.pi / 4 and angle < 3 * math.pi / 4 then
+                    rotatedSize = Vector3.new(buildingData.Size.Z, buildingData.Size.Y, buildingData.Size.X)
+                end
+
                 valid, reason = PlacementValidator.validatePlacement(
                     plotSize,
-                    buildingData.Size,
+                    rotatedSize,
                     localPosition,
                     existingFootprints
                 )
@@ -342,7 +349,7 @@ local function onInput(input: InputObject, gameProcessed: boolean)
         currentRotation = PlacementValidator.snapRotation(currentRotation + math.rad(45))
     elseif input.KeyCode == Enum.KeyCode.X then
         cancelPlacement()
-    elseif input.UserInputType == Enum.UserInputType.MouseButton1 then
+    elseif input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
         confirmPlacement()
     end
 end

@@ -17,9 +17,13 @@ function PlacementValidator.isInsidePlotBounds(
     local halfX = plotSize.X / 2 - GameConfig.PlotMargin
     local halfZ = plotSize.Z / 2 - GameConfig.PlotMargin
 
-    -- Buildings may not exceed build height or sink below the plot
-    local minHeight = buildingSize.Y / 2
-    if localPosition.Y < minHeight or localPosition.Y > GameConfig.BuildHeightLimit then
+    -- localPosition is the building's BASE (ground contact point), not its center.
+    -- Base may sit on/just above the plot surface; the top must stay under the
+    -- build height limit.
+    if localPosition.Y < -0.5 then
+        return false
+    end
+    if localPosition.Y + buildingSize.Y > GameConfig.BuildHeightLimit then
         return false
     end
 

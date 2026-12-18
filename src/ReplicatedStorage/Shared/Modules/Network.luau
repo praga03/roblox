@@ -38,12 +38,34 @@ local REMOTE_FUNCTIONS = {
     "GetPlacementValidity",    -- (buildingId, positionCFrame) -> (valid: boolean, reason: string)
 }
 
--- Ensure container exists
-local remotesFolder = ReplicatedStorage:FindFirstChild("Remotes")
-if not remotesFolder then
-    remotesFolder = Instance.new("Folder")
-    remotesFolder.Name = "Remotes"
-    remotesFolder.Parent = ReplicatedStorage
+-- Ensure container exists (server only). On the client the folder is created
+-- by the server and replicated, so we must NOT create a local impostor folder
+-- here - and we must not look it up at module load time either, because the
+-- client bootstrap now lives in ReplicatedFirst and runs before replication
+-- of ReplicatedStorage children completes.
+local remotesFolder: Folder? = nil
+if RunService:IsServer() then
+    local existing = ReplicatedStorage:FindFirstChild("Remotes")
+    if not existing then
+        existing = Instance.new("Folder")
+        existing.Name = "Remotes"
+        existing.Parent = ReplicatedStorage
+    end
+    remotesFolder = existing :: Folder
+end
+
+local function getRemotesFolder(): Folder
+    if remotesFolder and remotesFolder.Parent ~= nil then
+        return remotesFolder
+    end
+    if RunService:IsServer() then
+        remotesFolder = ReplicatedStorage:FindFirstChild("Remotes") :: Folder?
+    else
+        -- Wait for the server-created folder to replicate
+        remotesFolder = ReplicatedStorage:WaitForChild("Remotes", 30) :: Folder?
+    end
+    assert(remotesFolder, "Remotes folder unavailable")
+    return remotesFolder :: Folder
 end
 
 -- SERVER ONLY: eagerly create every remote so they replicate to clients
@@ -65,32 +87,34 @@ end
 -- never creating a local impostor that would silently break communication.
 function Network.getRemote(name: string): RemoteEvent
     assert(table.find(REMOTE_NAMES, name), "Unknown remote event name: " .. tostring(name))
+    local folder = getRemotesFolder()
     if RunService:IsServer() then
-        local remote = remotesFolder:FindFirstChild(name)
+        local remote = folder:FindFirstChild(name)
         if not remote then
             remote = Instance.new("RemoteEvent")
             remote.Name = name
-            remote.Parent = remotesFolder
+            remote.Parent = folder
         end
         return remote :: RemoteEvent
     end
-    return remotesFolder:WaitForChild(name, 30) :: RemoteEvent
+    return folder:WaitForChild(name, 30) :: RemoteEvent
 end
 
 -- Lazily create/get a RemoteFunction by name (server).
 -- Client waits for replication, mirroring getRemote.
 function Network.getRemoteFunction(name: string): RemoteFunction
     assert(table.find(REMOTE_FUNCTIONS, name), "Unknown remote function name: " .. tostring(name))
+    local folder = getRemotesFolder()
     if RunService:IsServer() then
-        local remote = remotesFolder:FindFirstChild(name)
+        local remote = folder:FindFirstChild(name)
         if not remote then
             remote = Instance.new("RemoteFunction")
             remote.Name = name
-            remote.Parent = remotesFolder
+            remote.Parent = folder
         end
         return remote :: RemoteFunction
     end
-    return remotesFolder:WaitForChild(name, 30) :: RemoteFunction
+    return folder:WaitForChild(name, 30) :: RemoteFunction
 end
 
 return table.freeze(Network)

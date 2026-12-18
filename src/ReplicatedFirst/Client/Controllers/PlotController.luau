@@ -82,12 +82,17 @@ function PlotController.Init(playerGui: PlayerGui)
         showToast(("Plot #%d claimed! Open BUILD to start constructing."):format(plotId), "success")
     end)
 
-    -- Race-guard: if PlotAssigned already fired before we connected, query current plot
+    -- Race-guard: the server may have fired PlotAssigned before this script
+    -- connected (the client boots very early from ReplicatedFirst). Poll
+    -- GetProfileState until the profile and plot foundation are available.
     task.spawn(function()
-        task.wait(0.25) -- Let server bootstrap complete
-        if not assignedPlotId then
-            local profileData = Network.getRemoteFunction("GetProfileState"):InvokeServer()
-            if profileData and profileData.PlotId then
+        local deadline = os.clock() + 20
+        while not assignedPlotId and os.clock() < deadline do
+            task.wait(0.25)
+            local ok, profileData = pcall(function()
+                return Network.getRemoteFunction("GetProfileState"):InvokeServer()
+            end)
+            if ok and profileData and profileData.PlotId then
                 local plotId = profileData.PlotId
                 local plotsFolder = Workspace:FindFirstChild("Plots")
                 if plotsFolder then
@@ -97,6 +102,7 @@ function PlotController.Init(playerGui: PlayerGui)
                         if foundation then
                             assignedPlotId = plotId
                             plotCenterCFrame = foundation.CFrame
+                            break
                         end
                     end
                 end

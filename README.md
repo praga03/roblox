@@ -29,7 +29,7 @@ Open `MultiverseEmpire.rbxlx` in Roblox Studio, connect the Rojo plugin to port 
 - `src/ReplicatedStorage/Shared/Config` — game constants, industries, building catalog
 - `src/ReplicatedStorage/Shared/Modules` — shared utilities (Network, Signal, Formatters, PlacementValidator)
 - `src/ServerScriptService/Services` — authoritative gameplay services
-- `src/StarterPlayer/StarterPlayerScripts/Controllers` — client UI & placement controllers
+- `src/ReplicatedFirst/Client/Controllers` — client UI & placement controllers
 - `docs/` — architecture, economy design, devlog
 - `tests/` — validation test suite
 

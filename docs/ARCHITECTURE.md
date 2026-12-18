@@ -7,9 +7,9 @@
 
 ```
 +-------------------------------------------------------------+
-|                       StarterPlayer                         |
-|  - ClientMain (Bootstrap)                                   |
-|  - Controllers: UI, Building, Plot, Business, Economy, VFX  |
+|                  ReplicatedFirst (Client)                   |
+|  - Client/ClientMain (Bootstrap LocalScript)                |
+|  - Client/Controllers: UI, Building, Plot, Economy, Modals  |
 +-------------------------------------------------------------+
                               |
                      RemoteEvents / Remotes
@@ -48,7 +48,7 @@
 - `src/ReplicatedStorage/Shared/Config/` - Game constants, industry specs, upgrade matrices, building definitions.
 - `src/ReplicatedStorage/Shared/Modules/` - Utilities (Formatters, Signal, Network wrapper).
 - `src/ServerScriptService/` - Server bootloader and service singletons.
-- `src/StarterPlayer/StarterPlayerScripts/` - Client bootloader, UI controllers, holographic building controller.
+- `src/ReplicatedFirst/Client/` - Client bootloader (ClientMain LocalScript), UI controllers, holographic building controller. Runs early on the client, independent of StarterPlayerScripts.
 - `src/Workspace/` - Base map anchors and plot markers.
 - `tests/` - Automated unit and configuration verification tests.
 - `docs/` - System architecture, development log, and economy model documentation.

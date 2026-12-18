@@ -74,3 +74,10 @@
 - [x] Strict typing annotations across all modules
 - [x] Pushed to GitHub `origin/main` (commit e061eba)
 - [ ] In-Studio playtest pass (requires Roblox Studio — instructions in README)
+
+### Playtest Debug Notes
+- Root cause of "no HUD / no client output" in Studio: the long-lived Studio session was live-synced via `rojo serve` + Rojo plugin, which synced ServerScriptService and ReplicatedStorage but never delivered the client scripts under StarterPlayerScripts (that container was empty in the open session). The server booted; the client had nothing to run.
+- Fix: client bootstrap and controllers moved to `src/ReplicatedFirst/Client/` (mapped to ReplicatedFirst). ClientMain is a LocalScript there and runs as soon as ReplicatedFirst replicates, independent of StarterPlayerScripts.
+- Network now resolves the Remotes folder lazily (waits for the server-created folder on the client) because ReplicatedFirst scripts run before ReplicatedStorage children finish replicating.
+- PlotController race-guard now retries GetProfileState for up to 20s in case PlotAssigned fired before the early client connected.
+- Server logs [EconomyService] ClientReady from <name> on handshake and warns after 8s if the client never connects.

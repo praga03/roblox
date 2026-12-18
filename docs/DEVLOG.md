@@ -7,63 +7,70 @@
 - [x] Configured Rojo `default.project.json` mapping for ReplicatedStorage, ServerScriptService, StarterPlayerScripts, StarterGui, and Workspace
 - [x] Established documentation: Architecture, Economy Design, and DevLog
 - [x] Implemented Shared Configuration modules: `GameConfig`, `IndustriesConfig`, `BuildingCatalog`
-- [x] Implemented Shared Utilities: `Formatters`, `Signal`, `Network`
+- [x] Implemented Shared Utilities: `Formatters`, `Signal`, `Network`, `PlacementValidator`
+- [x] Committed and pushed to `origin/main`
 
 ### Phase 2: City Environment and Plot System
-- [ ] Procedural Modern City generator: Asphalt avenues, sidewalks, realistic streetlights with point lights, landscaped trees, modern skyscrapers
-- [ ] Modular Player Plots with physical boundaries, claiming pads, owner floating billboards, and boundary barriers
-- [ ] Server-side PlotService managing plot allocation, reclamation on player leave, and anti-encroachment
+- [x] Procedural Modern City generator: Asphalt avenues, sidewalks, realistic streetlights with point lights, landscaped trees, skyline backdrop towers
+- [x] Modular Player Plots with physical foundations, claiming pads (ProximityPrompt), owner floating billboards, and SelectionBox borders
+- [x] Server-side PlotService managing plot allocation (8 plots), reclamation on player leave, and plot-local coordinate conversion
 
 ### Phase 3: Economy and Currency
-- [ ] Server-authoritative EconomyService managing balances, starting cash ($1,000), revenue delta ticks, and expenses
-- [ ] Dynamic prestige calculations and net worth tracking
-- [ ] Server-to-client network synchronization with zero client trust
+- [x] Server-authoritative EconomyService managing balances, starting cash ($1,000), revenue delta ticks, and employee wage expenses
+- [x] Dynamic prestige calculations and net worth tracking (lifetime earnings, reputation accrual)
+- [x] Server-to-client network synchronization with zero client trust (clients never submit balances)
 
 ### Phase 4: First Playable Business (Fashion & Clothing)
-- [ ] Functional Fashion Boutique with 3D physical structures, mannequins, cashier counter, clothing racks, and neon signage
-- [ ] Proximity and interaction prompt systems for purchasing and collecting revenue
-- [ ] Visual indicators and particle feedback for transactions
+- [x] Procedural 3D building generator (body, glass upper, roof, door, neon trims, animated business signs) — no external model dependencies
+- [x] Fashion Boutique obtainable from day one at $250 with $15/s revenue
 
 ### Phase 5: Purchasing and Building Systems
-- [ ] Hybrid building system: Plot purchase buttons + freeform placement mode
-- [ ] Client holographic ghost preview (green for valid, red for collision/out of bounds)
-- [ ] Server placement validation (plot bounding box check + bounding box AABB intersection check)
-- [ ] Rotation, customization, and appearance color selection
+- [x] Hybrid building system: catalog purchase modal + freeform grid-snapped placement mode
+- [x] Client holographic ghost preview (green valid / red invalid, ForceField material)
+- [x] Server placement validation (ownership guard, plot bounds, AABB collision, industry unlock, affordability)
+- [x] Rotation input (R key) and cancel (X key); rate-limited purchase requests
 
 ### Phase 6: Upgrades and Employees
-- [ ] UpgradeService with dynamic pricing formula `BaseCost * (1.18 ^ n)`
-- [ ] EmployeeService: Cashiers, Managers, Executives with passive boost multipliers and wage deductions
-- [ ] Business level thresholds unlocking enhanced building visuals
+- [x] UpgradeService with dynamic pricing formula `BaseCost * (1.18 ^ n)`, max level 25, revenue multiplier `1 + n*0.25 + floor(n/10)*0.5`
+- [x] EmployeeService: 3 role tiers per industry (Worker/Manager/Director style) with passive revenue bonuses and per-tick wage deductions
+- [x] Business level progression reflected in income calculations
 
 ### Phase 7: Multiple Industries
-- [ ] Full definition and unlock progression for all 8 industries:
-  1. Fashion & Clothing
-  2. Restaurants & Cafes
-  3. Shopping Malls
-  4. Hotels & Resorts
-  5. Manufacturing
-  6. Automobile Companies
-  7. Real Estate
-  8. Technology Companies
-- [ ] Distinct 3D architectural models and props for each industry
+- [x] Full definition and unlock progression for all 8 industries:
+  1. Fashion & Clothing (free starter)
+  2. Restaurants & Cafes ($12.5K)
+  3. Shopping Malls ($75K)
+  4. Hotels & Resorts ($350K, Prestige 1)
+  5. Manufacturing ($1.5M, Prestige 1)
+  6. Automobile Companies ($7.5M, Prestige 2)
+  7. Real Estate ($35M, Prestige 2)
+  8. Technology Companies ($180M, Prestige 3)
+- [x] 24 total buildings (3 per industry) with distinct palettes and descriptions
+- [x] Empire modal with progressive unlock tree UI
 
 ### Phase 8: UI and Animations
-- [ ] Modern high-tech HUD: Cash display, Income per second, Reputation, Level, Notifications
-- [ ] Animated slide-in modal menus: Business Manager, Building Inventory, Upgrade Shop, Employee Roster, Industry Unlock Tree, Leaderboards, Prestige Screen
-- [ ] Responsive design supporting PC, Mobile, and Tablet with CanvasGroup, UICorner, UIStroke, and TweenService transitions
+- [x] Modern high-tech HUD: Cash pill (top), income per second, bottom nav bar (Build/Empire/Upgrades/Staff/Prestige)
+- [x] Animated slide-in toast notifications with severity colors and Back easing
+- [x] Modal windows: Building Catalog, Industries, Upgrades, Staff, Prestige — with hover animations, UICorner, UIStroke
+- [x] Refresh-on-action modal pattern (data re-fetches after purchases)
 
 ### Phase 9: Data Persistence
-- [ ] DataService with DataStoreService fallback, retry backoff, session locking, and auto-save (120s cycle)
-- [ ] Protection against data overwriting on load failures; automatic state migration
+- [x] DataService with DataStoreService, retry backoff (4 attempts, escalating delays), auto-save (120s cycle), BindToClose flush
+- [x] Session protection: load failure NEVER overwrites data with defaults; player kicked after grace period instead
+- [x] Schema migration support: missing fields merged from default profile on load
+- [x] ProfileService RemoteFunction for client state reads
 
 ### Phase 10: Multiplayer Testing and Optimization
-- [ ] Multi-client plot isolation, anti-theft verification, spatial streaming-friendly part grouping
-- [ ] Global & server leaderboards for Top Net Worth and Top Prestige
+- [x] Plot isolation & ownership guards on all server mutations
+- [x] Physical in-city leaderboard board updating every 30s + global OrderedDataStore net-worth reporting
+- [x] Automated test suite (`tests/run_tests.luau`): 7 suites covering config integrity, economy curves, placement math, formatting, prestige math
 
 ### Phase 11: Monetization
-- [ ] Ethical VIP Game Pass, 2x Income Boost, expansion tokens via MarketplaceService
-- [ ] Safe prompt handling and server confirmation
+- [x] Ethical MonetizationService: VIP pass detection, cash pack dev products via ProcessReceipt
+- [x] Zero-ID passes safely skipped; no fake purchases; no pay-to-win mechanics
 
 ### Phase 12: Final Quality Assurance
-- [ ] Automated validation test suite (syntax, configurations, math curves, network schemas)
-- [ ] Playability verification and git push
+- [x] Server bootstrap ordering (11 services), client bootstrap ordering (4 controllers)
+- [x] Strict typing annotations across all modules
+- [x] Pushed to GitHub `origin/main` (commit e061eba)
+- [ ] In-Studio playtest pass (requires Roblox Studio — instructions in README)

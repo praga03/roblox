@@ -5,6 +5,9 @@
 local ServerScriptService = game:GetService("ServerScriptService")
 local Players = game:GetService("Players")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Network = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Modules"):WaitForChild("Network"))
+
 local servicesFolder = ServerScriptService:WaitForChild("Services")
 
 local DataService = require(servicesFolder.DataService)
@@ -36,6 +39,10 @@ local INIT_ORDER = {
 }
 
 local function initializeServices()
+    -- Create all RemoteEvents/Functions up front so they replicate to
+    -- clients before client controllers run (prevents impostor-remote race).
+    Network.ensureAll()
+
     for _, service in ipairs(INIT_ORDER) do
         if service.Init then
             local ok, err = pcall(service.Init)
@@ -47,16 +54,24 @@ local function initializeServices()
 end
 
 local function onPlayerAdded(player: Player)
-    local profile = DataService.getProfile(player)
-    if not profile then
-        -- Data still loading or failed; give it a grace period before kicking
-        task.delay(15, function()
-            if player.Parent and not DataService.getProfile(player) then
-                player:Kick("Your empire data could not be loaded. Please rejoin.")
-            end
-        end)
+    -- Wait (bounded) for the async profile load to finish before assigning a plot.
+    local deadline = os.clock() + 20
+    while os.clock() < deadline do
+        if DataService.hasLoadFailed(player) then
+            player:Kick("Your empire data could not be loaded. Please rejoin.")
+            return
+        end
+        if DataService.isProfileReady(player) then
+            break
+        end
+        task.wait(0.25)
+    end
+
+    if not DataService.isProfileReady(player) then
+        player:Kick("Your empire data took too long to load. Please rejoin.")
         return
     end
+
     PlotService.assignPlot(player)
 end
 

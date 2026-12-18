@@ -175,6 +175,41 @@ function PlotService.claimPlot(player: Player, plot: Plot)
 
     Network.getRemote("PlotAssigned"):FireClient(player, plot.Id, plot.CenterCFrame, plot.Size)
     Network.getRemote("Notification"):FireClient(player, "Plot claimed! Build your empire!", "success")
+
+    -- Restore any persisted structures onto the plot (returning players)
+    local BuildingService = require(script.Parent.BuildingService)
+    task.spawn(function()
+        BuildingService.restoreStructures(player)
+    end)
+end
+
+-- Automatically assigns an unclaimed plot to a player on join.
+-- Also re-syncs the client when the player already owns a plot (respawn/rejoin).
+function PlotService.assignPlot(player: Player)
+    local profile = DataService.getProfileDirect(player)
+    if not profile then
+        return false
+    end
+
+    -- Player already owns a plot in this session: re-sync client state only.
+    if profile.PlotId then
+        local existing = PlotService.getPlotById(profile.PlotId)
+        if existing and existing.OwnerUserId == player.UserId then
+            Network.getRemote("PlotAssigned"):FireClient(player, existing.Id, existing.CenterCFrame, existing.Size)
+            return true
+        end
+        -- Profile references a plot that was lost (edge case): clear stale reference.
+        profile.PlotId = nil
+    end
+
+    local plot = PlotService.getFirstUnclaimedPlot()
+    if not plot then
+        Network.getRemote("Notification"):FireClient(player, "Server is full! All plots are claimed.", "error")
+        return false
+    end
+
+    PlotService.claimPlot(player, plot)
+    return true
 end
 
 function PlotService.releasePlot(player: Player)

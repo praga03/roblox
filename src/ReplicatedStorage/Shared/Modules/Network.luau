@@ -2,7 +2,9 @@
 -- Network: Centralized remote management shared between server and client.
 -- Remotes are created once here, so both sides reference identical names.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local Network = {}
 
@@ -43,28 +45,51 @@ if not remotesFolder then
     remotesFolder.Parent = ReplicatedStorage
 end
 
--- Lazily create/get a RemoteEvent by name.
-function Network.getRemote(name: string): RemoteEvent
-    assert(table.find(REMOTE_NAMES, name), "Unknown remote event name: " .. tostring(name))
-    local remote = remotesFolder:FindFirstChild(name)
-    if not remote then
-        remote = Instance.new("RemoteEvent")
-        remote.Name = name
-        remote.Parent = remotesFolder
+-- SERVER ONLY: eagerly create every remote so they replicate to clients
+-- before any client script runs. Call once during server bootstrap.
+function Network.ensureAll()
+    if not RunService:IsServer() then
+        return
     end
-    return remote :: RemoteEvent
+    for _, name in ipairs(REMOTE_NAMES) do
+        Network.getRemote(name)
+    end
+    for _, name in ipairs(REMOTE_FUNCTIONS) do
+        Network.getRemoteFunction(name)
+    end
 end
 
--- Lazily create/get a RemoteFunction by name.
+-- Lazily create/get a RemoteEvent by name (server).
+-- On the client this WAITS for the server-created remote to replicate,
+-- never creating a local impostor that would silently break communication.
+function Network.getRemote(name: string): RemoteEvent
+    assert(table.find(REMOTE_NAMES, name), "Unknown remote event name: " .. tostring(name))
+    if RunService:IsServer() then
+        local remote = remotesFolder:FindFirstChild(name)
+        if not remote then
+            remote = Instance.new("RemoteEvent")
+            remote.Name = name
+            remote.Parent = remotesFolder
+        end
+        return remote :: RemoteEvent
+    end
+    return remotesFolder:WaitForChild(name, 30) :: RemoteEvent
+end
+
+-- Lazily create/get a RemoteFunction by name (server).
+-- Client waits for replication, mirroring getRemote.
 function Network.getRemoteFunction(name: string): RemoteFunction
     assert(table.find(REMOTE_FUNCTIONS, name), "Unknown remote function name: " .. tostring(name))
-    local remote = remotesFolder:FindFirstChild(name)
-    if not remote then
-        remote = Instance.new("RemoteFunction")
-        remote.Name = name
-        remote.Parent = remotesFolder
+    if RunService:IsServer() then
+        local remote = remotesFolder:FindFirstChild(name)
+        if not remote then
+            remote = Instance.new("RemoteFunction")
+            remote.Name = name
+            remote.Parent = remotesFolder
+        end
+        return remote :: RemoteFunction
     end
-    return remote :: RemoteFunction
+    return remotesFolder:WaitForChild(name, 30) :: RemoteFunction
 end
 
 return table.freeze(Network)

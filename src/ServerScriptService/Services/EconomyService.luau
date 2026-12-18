@@ -40,6 +40,10 @@ function EconomyService.unmarkPlayerReady(player: Player)
     playersReady[player] = nil
 end
 
+function EconomyService.isPlayerReady(player: Player): boolean
+    return playersReady[player] == true
+end
+
 local lastTick = os.clock()
 
 -- Calculate a player's total income per second from all their businesses.
@@ -173,6 +177,7 @@ function EconomyService.Init()
 
     -- Client signals when its HUD listeners are connected
     Network.getRemote("ClientReady").OnServerEvent:Connect(function(player)
+        print(("[EconomyService] ClientReady from %s - client HUD connected."):format(player.Name))
         EconomyService.markPlayerReady(player)
     end)
 

@@ -92,6 +92,17 @@ local function onPlayerAdded(player: Player)
         tostring(profile and math.floor(profile.Cash)),
         tostring(profile and profile.PlotId)
     ))
+
+    -- Client health check: the client HUD fires ClientReady on startup.
+    -- If it never arrives, the client scripts are missing from the place
+    -- (check Explorer: StarterPlayer > StarterPlayerScripts must contain
+    -- ClientMain and Controllers).
+    task.delay(8, function()
+        if player.Parent ~= nil and not EconomyService.isPlayerReady(player) then
+            warn(("[ServerMain] WARNING: no ClientReady from %s after 8s - client scripts did not run. "):format(player.Name)
+                .. "Check Explorer: StarterPlayer > StarterPlayerScripts must contain 'ClientMain' and 'Controllers'.")
+        end
+    end)
 end
 
 local function onPlayerRemoving(player: Player)

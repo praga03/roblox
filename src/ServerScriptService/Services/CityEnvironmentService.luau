@@ -207,6 +207,20 @@ function CityEnvironmentService.Init()
     end
 
     -- Plot foundations & claim pads (Plots folder created by PlotService)
+
+    -- Create a SpawnLocation so players spawn in the city center, not at origin
+    local spawn = Instance.new("SpawnLocation")
+    spawn.Name = "CitySpawn"
+    spawn.Size = Vector3.new(12, 1, 12)
+    spawn.CFrame = CFrame.new(0, 5, 0) -- Above the city ground at y=5
+    spawn.Neutral = true
+    spawn.TeamColor = BrickColor.new("Institutional white")
+    spawn.AllowTeamChangeOnTouch = true
+    spawn.Transparency = 1 -- Invisible
+    spawn.CanCollide = false
+    spawn.Anchored = true
+    spawn.Parent = cityFolder
+
     print("[CityEnvironmentService] City environment generated.")
 end
 

@@ -1,6 +1,8 @@
 --!strict
 -- ClientMain: Client bootstrap. Initializes all UI controllers in order.
 
+print("[ClientMain] Script started (top of file).")
+
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 

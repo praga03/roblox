@@ -25,6 +25,12 @@ function PlotController.getPlotCenter(): CFrame?
     return plotCenterCFrame
 end
 
+-- Local helper to show toast via EconomyHUDController (avoids cross-remote issues)
+local function showToast(message: string, kind: string?)
+    local EconomyHUDController = require(script.Parent.EconomyHUDController)
+    EconomyHUDController.showNotification(message, kind)
+end
+
 -- Update an on-screen guidance arrow/indicator toward the nearest claim pad
 -- until the player claims a plot.
 local function startClaimGuidance()
@@ -62,11 +68,7 @@ local function startClaimGuidance()
             end
 
             if nearestPlot and nearestDistance > 20 then
-                Network.getRemote("Notification"):FireClient(
-                    player,
-                    "Walk to a glowing green pad and hold E to claim your plot!",
-                    "info"
-                )
+                showToast("Walk to a glowing green pad and hold E to claim your plot!", "info")
             end
         end
     end)
@@ -77,11 +79,29 @@ function PlotController.Init(playerGui: PlayerGui)
         assignedPlotId = plotId
         plotCenterCFrame = centerCFrame
 
-        Network.getRemote("Notification"):FireClient(
-            player,
-            ("Plot #%d claimed! Open BUILD to start constructing."):format(plotId),
-            "success"
-        )
+        showToast(("Plot #%d claimed! Open BUILD to start constructing."):format(plotId), "success")
+    end)
+
+    -- Race-guard: if PlotAssigned already fired before we connected, query current plot
+    task.spawn(function()
+        task.wait(0.25) -- Let server bootstrap complete
+        if not assignedPlotId then
+            local profileData = Network.getRemoteFunction("GetProfileState"):InvokeServer()
+            if profileData and profileData.PlotId then
+                local plotId = profileData.PlotId
+                local plotsFolder = Workspace:FindFirstChild("Plots")
+                if plotsFolder then
+                    local plotFolder = plotsFolder:FindFirstChild("Plot_" .. plotId)
+                    if plotFolder then
+                        local foundation = plotFolder:FindFirstChild("Foundation")
+                        if foundation then
+                            assignedPlotId = plotId
+                            plotCenterCFrame = foundation.CFrame
+                        end
+                    end
+                end
+            end
+        end
     end)
 
     startClaimGuidance()
